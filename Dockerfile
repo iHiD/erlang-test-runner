@@ -27,6 +27,7 @@ RUN apk --no-cache add jq
 COPY --from=builder /app/_build/default/lib/erl_exercism /opt/erl_exercism
 COPY --from=builder /app/_build/default/bin/erlang_test_runner /opt/test-runner/bin/
 COPY bin/run.sh bin/build-program.sh bin/run-program.sh /opt/test-runner/bin/
+COPY program/ /opt/test-runner/program/
 
 ENV ERL_LIBS=/opt/erl_exercism
 

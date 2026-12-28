@@ -11,6 +11,8 @@
 
 # Output:
 # The program's output, error output and exit code.
+# If INTEROP_CALLS is set, the program's prints go on the calls pipe as
+# @stdout_written, in place of the output.
 
 # Example:
 # INTEROP_CALLS=/tmp/calls INTEROP_REPLIES=/tmp/replies ./bin/run-program.sh path/to/program/folder/
@@ -24,7 +26,7 @@ fi
 # the pipe until it closes also reads the program's calls.
 if [ -n "${INTEROP_CALLS:-}" ]; then
     exec 9> "${INTEROP_CALLS}"
-    printf '@launched\ttests.results_per_test\tprograms.stdout\n' >&9
+    printf '@launched\ttests.results_per_test\tprograms.stdout\tprograms.stdout_per_line\n' >&9
 fi
 
 cd "$1" || exit 1
@@ -37,4 +39,5 @@ fi
 # A program that crashes would otherwise spend its time writing erl_crash.dump.
 export ERL_CRASH_DUMP_SECONDS=0
 
-exec erl -noinput -s main main -s init stop
+# worlds_stdout runs main:main/0 with a group leader that sends each print.
+exec erl -noinput -pa .worlds -s worlds_stdout main -s init stop
