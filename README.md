@@ -38,6 +38,8 @@ The program's output, error output and exit code are its own.
 
 `bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `programs.stdout` and `programs.structured_errors`, separated by tabs.
 
+`./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
+
 ### Errors as data
 
 The modules in `program/` are the runner's own code for a program.
@@ -58,5 +60,3 @@ The type is the error's tag (`badmatch`, `function_clause`, `undef`), or `throw`
 A call in the last position of a function leaves no frame, so its caller is missing from the stack.
 The build turns off the compiler's type optimisation (`no_type_opt`), which would otherwise turn a call it can prove will fail into such a call.
 A crash in a process the program spawns is not sent.
-
-`./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.

@@ -5,7 +5,7 @@
 %% does and sends any errors in main.erl. bin/run-program.sh calls main/0,
 %% which runs main:main/0 and sends the error if the program crashes.
 -module(worlds_errors).
--export([build/0, main/0, run/1]).
+-export([build/0, compile_errors/0, main/0, run/1]).
 
 %% ---------------------------------------------------------------------
 %% Building
@@ -96,7 +96,7 @@ run(Program) ->
 %% The stack has a frame for each call that was still running in main.erl,
 %% innermost first. A call in the last position of a function leaves no frame.
 runtime_error(Class, Reason, FullStack) ->
-    Stack = lists:takewhile(fun(Frame) -> element(1, Frame) =/= ?MODULE end, FullStack),
+    Stack = lists:takewhile(fun(Frame) -> not runner(element(1, Frame)) end, FullStack),
     Raw = unicode:characters_to_binary(erl_error:format_exception(Class, Reason, Stack)),
     io:put_chars(standard_error, [Raw, "\n"]),
     Frames = [{Line, function(Function, Arity)}
@@ -110,6 +110,9 @@ runtime_error(Class, Reason, FullStack) ->
           "file", "main.erl", "raw", Raw]),
     [send(["error_frame_added", FrameLine, "main.erl", Name]) || {FrameLine, Name} <- Frames],
     ok.
+
+%% The stack below the program's frames is the runner's own modules, then Erlang's start.
+runner(Module) -> lists:prefix("worlds_", atom_to_list(Module)).
 
 %% badmatch in {badmatch, 3}, badarg, or the class of a throw or an exit.
 runtime_type(error, Reason) when is_atom(Reason) -> Reason;
