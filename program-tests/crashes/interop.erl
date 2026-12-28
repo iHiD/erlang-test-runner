@@ -1,5 +1,5 @@
 -module(interop).
--export([exec/3, exec/4, parse_transform/2]).
+-export([connect/0, exec/3, exec/4, parse_transform/2]).
 
 exec(Name, Line, Args) ->
     exec(Name, Line, Args, string).
@@ -23,8 +23,18 @@ convert(boolean, Value) -> Value =:= <<"true">>;
 convert(number, Value) -> binary_to_integer(Value);
 convert(_, Value) -> unicode:characters_to_list(Value).
 
+%% Opens the pipes and sends program_started, if no call has done so yet.
+%% A runner that sends its own events on the calls pipe calls this before main:main/0,
+%% so that program_started comes first. It returns once program_started has its reply.
+connect() ->
+    Ref = make_ref(),
+    server() ! {self(), Ref, connect},
+    receive
+        {Ref, ok} -> ok
+    end.
+
 %% One process holds both pipes, because only the process that opens a raw file can use it.
-%% Erlang runs no code before main:main/0, so the first call starts that process.
+%% Erlang runs no code before main:main/0, so the first call or connect/0 starts that process.
 server() ->
     case whereis(?MODULE) of
         undefined ->
@@ -53,6 +63,8 @@ open() ->
 
 serve(Calls, Replies) ->
     receive
+        {From, Ref, connect} ->
+            From ! {Ref, ok};
         {From, Ref, Call} ->
             From ! {Ref, request(Calls, Replies, Call)}
     end,
