@@ -36,6 +36,27 @@ The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named 
 The program inherits them, and its library uses them to send each call to the caller and read the reply.
 The program's output, error output and exit code are its own.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test` and `programs.stdout`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `programs.stdout` and `programs.structured_errors`, separated by tabs.
+
+### Errors as data
+
+The modules in `program/` are the runner's own code for a program.
+`bin/build-program.sh` compiles them into the program's `.worlds` folder, in the same Erlang that then builds the program.
+
+If `main.erl` doesn't compile, `worlds_errors:build/0` compiles it again to get the errors as data, and sends each one on the calls pipe:
+
+```
+@error_raised	compile	7	unbound_var	variable 'Z' is unbound	file	main.erl	start_column	10	raw	main.erl:7:10: variable 'Z' is unbound
+```
+
+Errors from `erl_scan` and `erl_parse` have the kind `syntax` and no type, and the build sends only the first of them, because the compiler's later errors (such as `function main/0 undefined`) follow from it.
+Other errors have the kind `compile`, and their type is the tag of the compiler's description, such as `unbound_var` or `undefined_function`.
+
+`bin/run-program.sh` runs the program through `worlds_errors:main/0`.
+If the program crashes, it prints Erlang's description of the error on the error output, sends `@error_raised` with the kind `runtime`, then sends one `@error_frame_added` for each frame of the stack in `main.erl`, innermost first, and stops with exit code 1.
+The type is the error's tag (`badmatch`, `function_clause`, `undef`), or `throw` or `exit`.
+A call in the last position of a function leaves no frame, so its caller is missing from the stack.
+The build turns off the compiler's type optimisation (`no_type_opt`), which would otherwise turn a call it can prove will fail into such a call.
+A crash in a process the program spawns is not sent.
 
 `./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
