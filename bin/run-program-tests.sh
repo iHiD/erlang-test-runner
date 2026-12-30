@@ -56,7 +56,8 @@ run_program() {
         while IFS="$(printf '\t')" read -r name line <&3; do
             case "${name}" in
                 @error_*) printf '%s\t%s\n' "${name}" "${line}" >> "${work_dir}/errors" ;;
-                *) echo "${name}:${line}" >> "${work_dir}/received" ;;
+                # printf, because echo in some shells turns the escaped \n of a print into a new line.
+                *) printf '%s:%s\n' "${name}" "${line}" >> "${work_dir}/received" ;;
             esac
             case "${name}" in @*) continue ;; esac
             case "${name}" in
@@ -90,7 +91,10 @@ check() {
     fi
 }
 
-expected_calls="$(printf '@launched:tests.results_per_test\tprograms.stdout\tprograms.structured_errors') program_started:0 can_move:12 move:14 can_move:12 move:14 can_move:12 turn_left:8 "
+launched="$(printf '@launched:tests.results_per_test\tprograms.stdout\tprograms.structured_errors\tprograms.executed_lines\tprograms.stdout_per_line')"
+# Each line of main.erl that runs comes before the calls it makes, and each
+# print arrives with its line, in order with the calls.
+expected_calls="${launched} program_started:0 @line_started:6 $(printf '@stdout_written:6\tStarting\\n') @line_started:7 @line_started:12 can_move:12 @line_started:14 move:14 @line_started:15 @line_started:12 can_move:12 @line_started:14 move:14 @line_started:15 @line_started:12 can_move:12 @line_started:17 @line_started:8 turn_left:8 "
 
 echo "maze: one build, then three runs of it"
 build_program program-tests/maze
@@ -100,18 +104,19 @@ check "maze: build output" "$(cat "${work_dir}/build-output")" ""
 rm "${work_dir}"/program/*.erl "${work_dir}"/program/*.hrl "${work_dir}/program/Emakefile"
 
 run_program 'ok'
-check "maze, ok: calls" "${received}" "${expected_calls}"
-check "maze, ok: output" "${output}" "Starting Finished "
+# The last print is in the last position of main/0, so it leaves no frame on the stack.
+check "maze, ok: calls" "${received}" "${expected_calls}@line_started:9 $(printf '@stdout_written:9\tFinished\\n') "
+check "maze, ok: output" "${output}" ""
 check "maze, ok: exit code" "${program_exit_code}" 0
 
 run_program 'done'
 check "maze, done: calls" "${received}" "${expected_calls}"
-check "maze, done: output" "${output}" "Starting "
+check "maze, done: output" "${output}" ""
 check "maze, done: exit code" "${program_exit_code}" 0
 
 run_program 'error\tYou walked into a wall'
 check "maze, error: calls" "${received}" "${expected_calls}"
-check "maze, error: output" "${output}" "Starting "
+check "maze, error: output" "${output}" ""
 check "maze, error: exit code" "${program_exit_code}" 1
 
 echo "does-not-compile: the build fails and names the line"
@@ -126,7 +131,7 @@ fi
 echo "does-not-compile: the build sends the first syntax error, and not the knock-on error"
 build_program_with_pipe program-tests/does-not-compile
 check "does-not-compile: build exit code with a pipe" "${build_exit_code}" 1
-check "does-not-compile: build calls" "$(cat "${work_dir}/build-calls")" "$(printf '@launched\ttests.results_per_test\tprograms.stdout\tprograms.structured_errors\n@error_raised\tsyntax\t6\t\tsyntax error before: io\tfile\tmain.erl\tstart_column\t5\traw\tmain.erl:6:5: syntax error before: io')"
+check "does-not-compile: build calls" "$(cat "${work_dir}/build-calls")" "$(printf '@launched\ttests.results_per_test\tprograms.stdout\tprograms.structured_errors\tprograms.executed_lines\tprograms.stdout_per_line\n@error_raised\tsyntax\t6\t\tsyntax error before: io\tfile\tmain.erl\tstart_column\t5\traw\tmain.erl:6:5: syntax error before: io')"
 
 echo "does-not-compile: a run of a program that was never built"
 run_program 'ok'
@@ -149,6 +154,17 @@ if ! grep -q 'in call from main:count/1' "${work_dir}/error-output"; then
     cat "${work_dir}/error-output"
     exit_code=1
 fi
+
+echo "variables: each binding and each parameter is sent with its line"
+build_program program-tests/variables
+check "variables: build exit code" "${build_exit_code}" 0
+run_program 'ok'
+check "variables: calls" "${received}" "$(printf '%s ' "${launched}" program_started:0 @line_started:6 \
+    "$(printf '@variable_changed:11\tCount\t0')" @line_started:12 can_move:12 @line_started:14 move:14 @line_started:15 \
+    "$(printf '@variable_changed:11\tCount\t1')" @line_started:12 can_move:12 @line_started:14 move:14 @line_started:15 \
+    "$(printf '@variable_changed:11\tCount\t2')" @line_started:12 can_move:12 @line_started:17 \
+    "$(printf '@variable_changed:6\tSteps\t2')" @line_started:7 "$(printf '@variable_changed:7\tName\t"maze"')" \
+    @line_started:8 turn_left:8 @line_started:9)"
 
 if [ ${exit_code} -eq 0 ]; then
     echo "run-program tests passed"
