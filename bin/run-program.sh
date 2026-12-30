@@ -29,6 +29,8 @@ if [ -n "${INTEROP_CALLS:-}" ]; then
     printf '@launched\ttests.results_per_test\tprograms.stdout\tprograms.structured_errors\n' >&9
 fi
 
+runner_dir=$(cd "$(dirname "$0")/.." && pwd)
+
 cd "$1" || exit 1
 
 if [ ! -f main.beam ]; then
@@ -40,4 +42,4 @@ fi
 export ERL_CRASH_DUMP_SECONDS=0
 
 # worlds_errors runs main:main/0, and sends the error if the program crashes.
-exec erl -noinput -pa .worlds -s worlds_errors main -s init stop
+exec erl -noinput -pa "${runner_dir}/program/ebin" -s worlds_errors main -s init stop

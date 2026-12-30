@@ -43,7 +43,7 @@ The program's output, error output and exit code are its own.
 ### Errors as data
 
 The modules in `program/` are the runner's own code for a program.
-`bin/build-program.sh` compiles them into the program's `.worlds` folder, in the same Erlang that then builds the program.
+The image compiles them into `program/ebin` when it is built, and `bin/build-program.sh` and `bin/run-program.sh` add that folder to Erlang's code path.
 
 If `main.erl` doesn't compile, `worlds_errors:build/0` compiles it again to get the errors as data, and sends each one on the calls pipe:
 
