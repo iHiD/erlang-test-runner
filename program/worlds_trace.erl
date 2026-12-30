@@ -25,7 +25,8 @@ build() ->
         up_to_date ->
             case compile:file("main.erl", [{parse_transform, ?MODULE}, return_errors]) of
                 {ok, _} -> ok;
-                _ -> ok = file:write_file(".worlds/untraced", <<>>)
+                _ -> ok = filelib:ensure_dir(".worlds/untraced"),
+                     ok = file:write_file(".worlds/untraced", <<>>)
             end,
             erlang:halt(0);
         error ->

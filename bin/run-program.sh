@@ -34,6 +34,8 @@ if [ -n "${INTEROP_CALLS:-}" ]; then
     fi
 fi
 
+runner_dir=$(cd "$(dirname "$0")/.." && pwd)
+
 cd "$1" || exit 1
 
 if [ ! -f main.beam ]; then
@@ -45,4 +47,4 @@ fi
 export ERL_CRASH_DUMP_SECONDS=0
 
 # worlds_trace opens the calls pipe for the line events, then runs main:main/0.
-exec erl -noinput -pa .worlds -s worlds_trace main -s init stop
+exec erl -noinput -pa "${runner_dir}/program/ebin" -s worlds_trace main -s init stop

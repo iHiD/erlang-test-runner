@@ -8,8 +8,7 @@
 
 # Output:
 # The compiler's errors and warnings on the error output, and its exit code.
-# The compiled modules are left in the folder as .beam files, and the runner's
-# own modules from program/ in the folder's .worlds folder.
+# The compiled modules are left in the folder as .beam files.
 # main.beam is built with worlds_trace, which sends each line that runs.
 
 # Example:
@@ -30,14 +29,8 @@ cd "$1" || exit 1
 
 # Without an Emakefile in the folder, this compiles every .erl file in it.
 # With one, it compiles the modules in the order the Emakefile gives.
-# The runner's modules are compiled first, in the same Erlang, which saves
-# starting Erlang twice.
-output=$(WORLDS_RUNNER_DIR="${runner_dir}" erl -noinput -eval '
-    Modules = filelib:wildcard(filename:join(os:getenv("WORLDS_RUNNER_DIR"), "program/*.erl")),
-    ok = filelib:ensure_path(".worlds"),
-    [{ok, _} = compile:file(Module, [{outdir, ".worlds"}, report]) || Module <- Modules],
-    true = code:add_patha(".worlds"),
-    worlds_trace:build().' 2>&1)
+# The image compiled the runner's modules in program/ into program/ebin.
+output=$(erl -noinput -pa "${runner_dir}/program/ebin" -eval 'worlds_trace:build().' 2>&1)
 exit_code=$?
 
 # The build prints a "Recompile:" line for each module, which isn't the compiler's.
