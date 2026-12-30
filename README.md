@@ -43,7 +43,7 @@ The program's output, error output and exit code are its own.
 ### Prints with their lines
 
 The modules in `program/` are the runner's own code for a program.
-`bin/build-program.sh` compiles them into the program's `.worlds` folder, in the same Erlang that then builds the program.
+The image compiles them into `program/ebin` when it is built, and `bin/build-program.sh` and `bin/run-program.sh` add that folder to Erlang's code path.
 
 `bin/run-program.sh` runs the program through `worlds_stdout:main/0`, which gives it a group leader of its own.
 Every print on the BEAM is a message to the printing process's group leader, and the printer waits for the reply.
