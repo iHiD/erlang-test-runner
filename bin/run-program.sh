@@ -11,6 +11,8 @@
 
 # Output:
 # The program's output, error output and exit code.
+# If INTEROP_CALLS is set and the program crashes, the error is also sent on the
+# calls pipe as @error_raised, with an @error_frame_added for each frame in main.erl.
 
 # Example:
 # INTEROP_CALLS=/tmp/calls INTEROP_REPLIES=/tmp/replies ./bin/run-program.sh path/to/program/folder/
@@ -24,8 +26,10 @@ fi
 # the pipe until it closes also reads the program's calls.
 if [ -n "${INTEROP_CALLS:-}" ]; then
     exec 9> "${INTEROP_CALLS}"
-    printf '@launched\ttests.results_per_test\tprograms.stdout\n' >&9
+    printf '@launched\ttests.results_per_test\tprograms.stdout\tprograms.structured_errors\n' >&9
 fi
+
+runner_dir=$(cd "$(dirname "$0")/.." && pwd)
 
 cd "$1" || exit 1
 
@@ -37,4 +41,5 @@ fi
 # A program that crashes would otherwise spend its time writing erl_crash.dump.
 export ERL_CRASH_DUMP_SECONDS=0
 
-exec erl -noinput -s main main -s init stop
+# worlds_errors runs main:main/0, and sends the error if the program crashes.
+exec erl -noinput -pa "${runner_dir}/program/ebin" -s worlds_errors main -s init stop

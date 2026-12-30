@@ -23,13 +23,27 @@ build_program() {
     build_exit_code=$?
 }
 
+# Builds a program with a reader on the calls pipe, and keeps every line it reads.
+# $1: program folder
+build_program_with_pipe() {
+    rm -rf "${work_dir}/program" "${work_dir}/calls"
+    cp -r "$1" "${work_dir}/program"
+    mkfifo "${work_dir}/calls"
+    cat "${work_dir}/calls" > "${work_dir}/build-calls" &
+    INTEROP_CALLS="${work_dir}/calls" bin/build-program.sh "${work_dir}/program" > "${work_dir}/build-output" 2>&1
+    build_exit_code=$?
+    wait
+}
+
 # Runs the built program, records each call as name:line, and answers each one.
+# It keeps each error event whole, in the order they came.
 # The program can move twice, and the test chooses the reply to turn_left.
 # $1: reply to turn_left
 run_program() {
     rm -f "${work_dir}/calls" "${work_dir}/replies"
     mkfifo "${work_dir}/calls" "${work_dir}/replies"
     : > "${work_dir}/received"
+    : > "${work_dir}/errors"
 
     INTEROP_CALLS="${work_dir}/calls" INTEROP_REPLIES="${work_dir}/replies" \
         bin/run-program.sh "${work_dir}/program" > "${work_dir}/output" 2> "${work_dir}/error-output" &
@@ -40,7 +54,10 @@ run_program() {
         exec 3< "${work_dir}/calls" 4> "${work_dir}/replies"
         moves=0
         while IFS="$(printf '\t')" read -r name line <&3; do
-            echo "${name}:${line}" >> "${work_dir}/received"
+            case "${name}" in
+                @error_*) printf '%s\t%s\n' "${name}" "${line}" >> "${work_dir}/errors" ;;
+                *) echo "${name}:${line}" >> "${work_dir}/received" ;;
+            esac
             case "${name}" in @*) continue ;; esac
             case "${name}" in
                 can_move)
@@ -63,6 +80,7 @@ run_program() {
     wait "${caller}" 2> /dev/null
     received=$(tr '\n' ' ' < "${work_dir}/received")
     output=$(tr '\n' ' ' < "${work_dir}/output")
+    errors=$(cat "${work_dir}/errors")
 }
 
 check() {
@@ -72,7 +90,7 @@ check() {
     fi
 }
 
-expected_calls="$(printf '@launched:tests.results_per_test\tprograms.stdout') program_started:0 can_move:12 move:14 can_move:12 move:14 can_move:12 turn_left:8 "
+expected_calls="$(printf '@launched:tests.results_per_test\tprograms.stdout\tprograms.structured_errors') program_started:0 can_move:12 move:14 can_move:12 move:14 can_move:12 turn_left:8 "
 
 echo "maze: one build, then three runs of it"
 build_program program-tests/maze
@@ -105,10 +123,32 @@ if ! grep -q '^main.erl:6:' "${work_dir}/build-output"; then
     exit_code=1
 fi
 
+echo "does-not-compile: the build sends the first syntax error, and not the knock-on error"
+build_program_with_pipe program-tests/does-not-compile
+check "does-not-compile: build exit code with a pipe" "${build_exit_code}" 1
+check "does-not-compile: build calls" "$(cat "${work_dir}/build-calls")" "$(printf '@launched\ttests.results_per_test\tprograms.stdout\tprograms.structured_errors\n@error_raised\tsyntax\t6\t\tsyntax error before: io\tfile\tmain.erl\tstart_column\t5\traw\tmain.erl:6:5: syntax error before: io')"
+
 echo "does-not-compile: a run of a program that was never built"
 run_program 'ok'
 check "does-not-compile: run exit code" "${program_exit_code}" 1
 check "does-not-compile: calls" "${received}" ""
+
+echo "crashes: the run sends the error with a frame for each call"
+build_program program-tests/crashes
+check "crashes: build exit code" "${build_exit_code}" 0
+run_program 'ok'
+check "crashes: exit code" "${program_exit_code}" 1
+check "crashes: output" "${output}" ""
+check "crashes: errors" "${errors}" "$(printf '%s\n' \
+    '@error_raised	runtime	15	badmatch	no match of right hand side value {3,3}	file	main.erl	raw	exception error: no match of right hand side value {3,3}\n  in function  main:check/1 (main.erl:15)\n  in call from main:count/1 (main.erl:11)\n  in call from main:main/0 (main.erl:7)' \
+    '@error_frame_added	15	main.erl	main:check/1' \
+    '@error_frame_added	11	main.erl	main:count/1' \
+    '@error_frame_added	7	main.erl	main:main/0')"
+if ! grep -q 'in call from main:count/1' "${work_dir}/error-output"; then
+    echo "crashes: the error output doesn't show the crash"
+    cat "${work_dir}/error-output"
+    exit_code=1
+fi
 
 if [ ${exit_code} -eq 0 ]; then
     echo "run-program tests passed"
