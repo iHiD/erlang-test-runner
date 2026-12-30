@@ -72,7 +72,9 @@ check() {
     fi
 }
 
-expected_calls="$(printf '@launched:tests.results_per_test\tprograms.stdout') program_started:0 can_move:12 move:14 can_move:12 move:14 can_move:12 turn_left:8 "
+launched="$(printf '@launched:tests.results_per_test\tprograms.stdout\tprograms.executed_lines')"
+# Each line of main.erl that runs comes before the calls it makes.
+expected_calls="${launched} program_started:0 @line_started:6 @line_started:7 @line_started:12 can_move:12 @line_started:14 move:14 @line_started:15 @line_started:12 can_move:12 @line_started:14 move:14 @line_started:15 @line_started:12 can_move:12 @line_started:17 @line_started:8 turn_left:8 "
 
 echo "maze: one build, then three runs of it"
 build_program program-tests/maze
@@ -82,7 +84,7 @@ check "maze: build output" "$(cat "${work_dir}/build-output")" ""
 rm "${work_dir}"/program/*.erl "${work_dir}"/program/*.hrl "${work_dir}/program/Emakefile"
 
 run_program 'ok'
-check "maze, ok: calls" "${received}" "${expected_calls}"
+check "maze, ok: calls" "${received}" "${expected_calls}@line_started:9 "
 check "maze, ok: output" "${output}" "Starting Finished "
 check "maze, ok: exit code" "${program_exit_code}" 0
 
@@ -109,6 +111,17 @@ echo "does-not-compile: a run of a program that was never built"
 run_program 'ok'
 check "does-not-compile: run exit code" "${program_exit_code}" 1
 check "does-not-compile: calls" "${received}" ""
+
+echo "variables: each binding and each parameter is sent with its line"
+build_program program-tests/variables
+check "variables: build exit code" "${build_exit_code}" 0
+run_program 'ok'
+check "variables: calls" "${received}" "$(printf '%s ' "${launched}" program_started:0 @line_started:6 \
+    "$(printf '@variable_changed:11\tCount\t0')" @line_started:12 can_move:12 @line_started:14 move:14 @line_started:15 \
+    "$(printf '@variable_changed:11\tCount\t1')" @line_started:12 can_move:12 @line_started:14 move:14 @line_started:15 \
+    "$(printf '@variable_changed:11\tCount\t2')" @line_started:12 can_move:12 @line_started:17 \
+    "$(printf '@variable_changed:6\tSteps\t2')" @line_started:7 "$(printf '@variable_changed:7\tName\t"maze"')" \
+    @line_started:8 turn_left:8 @line_started:9)"
 
 if [ ${exit_code} -eq 0 ]; then
     echo "run-program tests passed"
