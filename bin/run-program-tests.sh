@@ -40,7 +40,8 @@ run_program() {
         exec 3< "${work_dir}/calls" 4> "${work_dir}/replies"
         moves=0
         while IFS="$(printf '\t')" read -r name line <&3; do
-            echo "${name}:${line}" >> "${work_dir}/received"
+            # printf, because echo in some shells turns the escaped \n of a print into a new line.
+            printf '%s:%s\n' "${name}" "${line}" >> "${work_dir}/received"
             case "${name}" in @*) continue ;; esac
             case "${name}" in
                 can_move)
@@ -72,7 +73,8 @@ check() {
     fi
 }
 
-expected_calls="$(printf '@launched:tests.results_per_test\tprograms.stdout') program_started:0 can_move:12 move:14 can_move:12 move:14 can_move:12 turn_left:8 "
+# Each print arrives on the calls pipe with its line, in order with the calls.
+expected_calls="$(printf '@launched:tests.results_per_test\tprograms.stdout\tprograms.stdout_per_line') program_started:0 $(printf '@stdout_written:6\tStarting\\n') can_move:12 move:14 can_move:12 move:14 can_move:12 turn_left:8 "
 
 echo "maze: one build, then three runs of it"
 build_program program-tests/maze
@@ -82,18 +84,19 @@ check "maze: build output" "$(cat "${work_dir}/build-output")" ""
 rm "${work_dir}"/program/*.erl "${work_dir}"/program/*.hrl "${work_dir}/program/Emakefile"
 
 run_program 'ok'
-check "maze, ok: calls" "${received}" "${expected_calls}"
-check "maze, ok: output" "${output}" "Starting Finished "
+# The last print is in the last position of main/0, so it leaves no frame on the stack.
+check "maze, ok: calls" "${received}" "${expected_calls}$(printf '@stdout_written:9\tFinished\\n') "
+check "maze, ok: output" "${output}" ""
 check "maze, ok: exit code" "${program_exit_code}" 0
 
 run_program 'done'
 check "maze, done: calls" "${received}" "${expected_calls}"
-check "maze, done: output" "${output}" "Starting "
+check "maze, done: output" "${output}" ""
 check "maze, done: exit code" "${program_exit_code}" 0
 
 run_program 'error\tYou walked into a wall'
 check "maze, error: calls" "${received}" "${expected_calls}"
-check "maze, error: output" "${output}" "Starting "
+check "maze, error: output" "${output}" ""
 check "maze, error: exit code" "${program_exit_code}" 1
 
 echo "does-not-compile: the build fails and names the line"
